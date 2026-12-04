@@ -47,7 +47,7 @@ async function collectLicenses(meta) {
   }
 }
 for (const entry of ['server', 'hook']) {
-  const bundle = await build({ absWorkingDir: root, entryPoints: [`src/qoder/${entry}.mjs`], platform: 'node', target: 'node24', format: 'cjs', bundle: true, minify: true, write: false, metafile: true, legalComments: 'inline' });
+  const bundle = await build({ absWorkingDir: root, entryPoints: [`src/qoder/${entry}.mjs`], platform: 'node', target: 'node18', format: 'cjs', bundle: true, minify: true, write: false, metafile: true, legalComments: 'inline' });
   await save(`runtime/${entry}.cjs`, bundle.outputFiles[0].contents); await collectLicenses(bundle.metafile);
 }
 const panel = await build({ absWorkingDir: root, entryPoints: ['src/qoder/panel.jsx'], outfile: 'panel.js', platform: 'browser', target: 'es2022', format: 'iife', bundle: true, minify: true, write: false, metafile: true, charset: 'utf8', legalComments: 'inline', define: { 'process.env.NODE_ENV': '"production"' } });

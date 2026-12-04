@@ -1,6 +1,6 @@
 # 开发说明
 
-需要 Node.js ≥24.9.0。源码仅面向 Qoder，根 package.json 为私有开发包，交付物是 Qoder 插件 ZIP。
+开发和构建需要 Node.js ≥20（部分开发依赖声明的最低版本）；插件运行时只需 Node.js ≥18.20，构建产物以 node18 为目标，CI 在 18 与 24 上验证。源码仅面向 Qoder，根 package.json 为私有开发包，交付物是 Qoder 插件 ZIP。
 
 | 路径 | 职责 |
 | --- | --- |

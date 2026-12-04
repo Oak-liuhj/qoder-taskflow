@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
-import { realpath, readFile, readdir, mkdir, writeFile, rename, unlink } from 'node:fs/promises';
+import { realpath, readFile, readdir, mkdir, writeFile, rename, unlink, stat } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { FileStore, emptyState } from '../storage/task-store.mjs';
 import { TaskService } from '../domain/task-service.mjs';
@@ -33,26 +33,6 @@ export async function rememberProject(directory, projectPath) {
   finally { await unlink(temporary).catch(e => { if (e.code !== 'ENOENT') throw e; }); }
 }
 
-// Desktop MCP processes are shared across workspaces. Catalogue explicitly
-// labelled projects; never interpret the server's startup cwd as a workspace.
-export async function projectCatalogue(base) {
-  const root = join(dataDirectory(base), 'projects');
-  let entries;
-  try { entries = await readdir(root, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return { plans: [] }; throw e; }
-  const plans = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue;
-    const directory = join(root, entry.name);
-    try {
-      const { projectPath } = JSON.parse(await readFile(join(directory, 'project.json'), 'utf8'));
-      if (await projectDirectory(projectPath, base) !== directory) throw new Error('Taskflow project catalogue path mismatch');
-      const state = await snapshot(directory);
-      plans.push(...Object.values(state.plans).map(p => ({ title: p.title, sessionId: p.rootSessionId, updatedAt: p.updatedAt, projectPath })));
-    } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  }
-  return { plans: plans.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) };
-}
-
 // Qoder's thread App proxy supplies its bound conversation in request metadata.
 // Resolve only that exact session, including child/explicit-resume aliases. Never
 // pick the most recent plan: the MCP process can serve multiple windows/projects.
@@ -73,11 +53,25 @@ export async function sessionProject(sessionId, base) {
   return match;
 }
 
+// The panel polls every few seconds and each poll scans every project ledger.
+// Every commit renames a fresh temp file over the ledger, so inode, mtime and
+// size identify one written version; reuse its parse until that changes.
+// Cached states are frozen: callers only read snapshots.
+const snapshots = new Map();
+const freeze = value => { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const v of Object.values(value)) freeze(v); } return value; };
+
 export async function snapshot(directory) {
+  const path = join(directory, 'taskflow.json');
+  let info;
+  try { info = await stat(path, { bigint: true }); }
+  catch (error) { if (error.code === 'ENOENT') { snapshots.delete(directory); return emptyState(); } throw error; }
+  const key = `${info.ino}:${info.mtimeNs}:${info.size}`, cached = snapshots.get(directory);
+  if (cached?.key === key) return cached.state;
   let state;
-  try { state = JSON.parse(await readFile(join(directory, 'taskflow.json'), 'utf8')); }
-  catch (error) { if (error.code === 'ENOENT') return emptyState(); throw error; }
+  try { state = JSON.parse(await readFile(path, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') { snapshots.delete(directory); return emptyState(); } throw error; }
   if (state.schema !== 1 || !state.plans || !state.sessions || !Array.isArray(state.outbox)) throw new Error('Unsupported Taskflow state schema');
+  snapshots.set(directory, { key, state: freeze(state) });
   return state;
 }
 

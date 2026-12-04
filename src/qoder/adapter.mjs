@@ -1,4 +1,4 @@
-import { TaskflowError, resolveTask, ownerOf } from '../domain/task-service.mjs';
+import { TaskflowError, resolveTask, ownerOf, noticeCurrent, pruneOutbox } from '../domain/task-service.mjs';
 import { randomUUID } from 'node:crypto';
 import { withService } from './store.mjs';
 
@@ -10,10 +10,6 @@ const live = (s, a) => {
   return { p, t };
 };
 const hasSlot = (s, p, except) => Object.values(p.tasks).filter(t => t.id !== except && t.mode === 'delegate' && t.status === 'running').length < s.options.maxConcurrent;
-const noticeCurrent = (state, n) => {
-  const t = state.plans[n.planId]?.tasks[n.taskId];
-  return t?.status === 'completed' && t.version === n.report.version && t.attempt?.id === n.report.attemptId;
-};
 const stamp = (p, kind, taskId, detail) => {
   p.version++; p.updatedAt = new Date().toISOString();
   p.events.push({ id: randomUUID(), kind, taskId, detail, at: p.updatedAt });
@@ -134,7 +130,8 @@ export async function execute(directory, name, a) {
         for (const id of a.ack ?? []) {
           const n = notices.find(n => n.id === id); if (!n) fail('not-found', '通知不存在、已过期或不属于当前会话'); n.delivered = true;
         }
-        return { notifications: notices.filter(n => !n.delivered) };
+        pruneOutbox(state);
+        return { notifications: state.outbox.filter(n => n.targetSessionId === a.sessionId) };
       });
       default: fail('not-found', `未知工具：${name}`);
     }

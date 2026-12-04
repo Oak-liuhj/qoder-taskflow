@@ -14,7 +14,7 @@
     "check:package": "npm run check:release"
   },
   "engines": {
-    "node": ">=24.9.0"
+    "node": ">=20.0.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/ext-apps": "2.0.4",

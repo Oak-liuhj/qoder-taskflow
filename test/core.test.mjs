@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, utimes, access, stat } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { hostname } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { FileStore, MemoryStore } from '../src/storage/task-store.mjs';
 import { TaskService } from '../src/domain/task-service.mjs';
@@ -107,4 +110,69 @@ test('旧计划中的高复杂度独立事项在启动时委派，深度上限�
   assert.equal((await s.start('main', 'T-001')).mode, 'delegate');
   const capped = make({ maxDepth: 0 }); await plan(capped, [task('复杂', { complexity: 'high', independent: true })]);
   const result = await capped.start('main', 'T-001'); assert.equal(result.mode, 'inline'); assert.match(result.executionReason, /深度上限/);
+});
+
+const deadPid = () => { const { pid } = spawnSync(process.execPath, ['-e', '']); return pid; };
+test('残留写锁只由一个竞争者接管，不会出现两个写入者', async () => {
+  await mkdir('.local/tests', { recursive: true });
+  for (let round = 0; round < 10; round++) {
+    const dir = await mkdtemp(join(process.cwd(), '.local/tests/stale-')); await writeFile(join(dir, 'writer.lock'), String(deadPid()));
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => new FileStore(dir).init()));
+    const winners = results.filter(r => r.status === 'fulfilled');
+    assert.equal(winners.length, 1, `round ${round}: ${winners.length} writers`);
+    for (const r of results) if (r.status === 'rejected') assert.ok(r.reason.code === 'EEXIST' || /active writer|lock is invalid/.test(r.reason.message), r.reason.message);
+    assert.equal(JSON.parse(await readFile(join(dir, 'writer.lock'), 'utf8')).pid, process.pid);
+    await winners[0].value.close();
+  }
+});
+test('崩溃遗留的接管标记过期后被清理，随后可以恢复写入', async () => {
+  await mkdir('.local/tests', { recursive: true }); const dir = await mkdtemp(join(process.cwd(), '.local/tests/breaker-'));
+  await writeFile(join(dir, 'writer.lock'), String(deadPid())); await writeFile(join(dir, 'writer.lock.break'), '');
+  await assert.rejects(new FileStore(dir).init(), { code: 'EEXIST' });
+  const old = new Date(Date.now() - 60000); await utimes(join(dir, 'writer.lock.break'), old, old);
+  await assert.rejects(new FileStore(dir).init(), { code: 'EEXIST' });
+  await assert.rejects(access(join(dir, 'writer.lock.break')));
+  const store = await new FileStore(dir).init(); await store.close();
+});
+test('过期和已确认的通知被清理，账本不随重复完成无限增长', async () => {
+  const s = make(); await plan(s, [task('实现')]);
+  for (let round = 1; round <= 5; round++) {
+    const t = await s.start('main', 'T-001'); await finish(s, 'main', t);
+    await s.update('main', 'T-001', { instructions: `第 ${round} 次修改` }, s.view('main').plan.tasks['T-001'].version);
+  }
+  const t = await s.start('main', 'T-001'); await finish(s, 'main', t);
+  const { outbox } = s.store.read(); assert.equal(outbox.length, 1); assert.equal(outbox[0].report.attemptId, t.attempt.id);
+});
+
+const lockDir = async (content, ageMs = 0) => {
+  await mkdir('.local/tests', { recursive: true }); const dir = await mkdtemp(join(process.cwd(), '.local/tests/lease-'));
+  await writeFile(join(dir, 'writer.lock'), content);
+  if (ageMs) { const at = new Date(Date.now() - ageMs); await utimes(join(dir, 'writer.lock'), at, at); }
+  return dir;
+};
+test('PID 被复用：存活进程的锁在租约内被尊重，超过租约后可接管', async () => {
+  const live = JSON.stringify({ pid: process.pid, host: hostname(), token: 'x' });
+  await assert.rejects(new FileStore(await lockDir(live)).init(), /active writer/);
+  const store = await new FileStore(await lockDir(live, 60000)).init(); await store.close();
+});
+test('兼容 0.1.0 的纯 PID 锁；其他主机的锁只按租约判断', async () => {
+  await assert.rejects(new FileStore(await lockDir(String(process.pid))).init(), /active writer/);
+  let store = await new FileStore(await lockDir(String(deadPid()))).init(); await store.close();
+  store = await new FileStore(await lockDir(String(process.pid), 60000)).init(); await store.close();
+  const remote = JSON.stringify({ pid: deadPid(), host: `${hostname()}-other`, token: 'x' });
+  await assert.rejects(new FileStore(await lockDir(remote)).init(), /active writer/);
+  store = await new FileStore(await lockDir(remote, 60000)).init(); await store.close();
+});
+test('空锁在租约内视为正在写入，超过租约后视为崩溃遗留；无法解析的锁仍拒绝', async () => {
+  await assert.rejects(new FileStore(await lockDir('')).init(), /lock is invalid/);
+  const store = await new FileStore(await lockDir('', 60000)).init(); await store.close();
+  await assert.rejects(new FileStore(await lockDir('garbage', 60000)).init(), /lock is invalid/);
+});
+test('持锁期间心跳刷新租约，被接管后关闭不删除新写入者的锁', async () => {
+  await mkdir('.local/tests', { recursive: true }); const dir = await mkdtemp(join(process.cwd(), '.local/tests/beat-'));
+  const store = await new FileStore(dir, { leaseMs: 200 }).init(); await sleep(500);
+  assert.ok(Date.now() - (await stat(join(dir, 'writer.lock'))).mtimeMs < 200);
+  await assert.rejects(new FileStore(dir, { leaseMs: 200 }).init(), /active writer/);
+  const other = JSON.stringify({ pid: process.pid, host: hostname(), token: 'other' }); await writeFile(join(dir, 'writer.lock'), other);
+  await store.close(); assert.equal(await readFile(join(dir, 'writer.lock'), 'utf8'), other);
 });
