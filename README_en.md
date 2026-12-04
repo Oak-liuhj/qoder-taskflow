@@ -15,7 +15,7 @@ A Qoder plugin for persistent task trees, native chat-session delegation, execut
 
 ## Installation and use
 
-Requires **Node.js ≥24.9.0** available as node in PATH. Runtime dependencies are bundled; no npm installation or extra model credentials are needed after importing the plugin.
+Requires **Node.js ≥18.20** available as node in PATH (tested on 18.20.8, 20, 22 and 24; Node 18 and 20 are end-of-life, so 22 or a newer LTS is recommended). Runtime dependencies are bundled; no npm installation or extra model credentials are needed after importing the plugin.
 
 In Qoder Desktop, open **Extensions → Plugins → Add Plugins → Upload Plugin** and select qoder-taskflow-0.1.0.zip. Reload as requested and check that the taskflow MCP server, skill, and commands are available. Once publicly listed, search for qoder-taskflow and verify the author is Oak-liuhj.
 
