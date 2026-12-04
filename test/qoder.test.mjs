@@ -388,3 +388,20 @@ test('Qoder：会话入口空参数跟随宿主、空计划自动出现、切换
   await new Promise(r => setTimeout(r, 3100));
   assert.equal(calls.length, before); assert.deepEqual(errors, []);
 });
+
+test('Qoder：账本快照按文件版本缓存，写入后立即失效，缓存内容只读', async t => {
+  const { call, dir } = await fixture(t); const data = join(dir, 'data');
+  assert.deepEqual((await snapshot(data)).plans, {});
+  await plan(call); const first = await snapshot(data);
+  assert.equal(await snapshot(data), first); assert.ok(Object.isFrozen(first.plans));
+  await call('taskflow_add', { tasks: [{ title: '补充' }], parentId: null });
+  const second = await snapshot(data); assert.notEqual(second, first); assert.equal(Object.keys(Object.values(second.plans)[0].tasks).length, 2);
+});
+
+test('Qoder：确认后的通知从账本移除', async t => {
+  const { call, dir } = await fixture(t); await plan(call);
+  const a = await start(call); await finish(call, a.task);
+  const [notice] = (await call('taskflow_notifications')).notifications;
+  assert.deepEqual((await call('taskflow_notifications', { ack: [notice.id] })).notifications, []);
+  assert.deepEqual((await snapshot(join(dir, 'data'))).outbox, []);
+});

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, utimes, access } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { FileStore, MemoryStore } from '../src/storage/task-store.mjs';
 import { TaskService } from '../src/domain/task-service.mjs';
@@ -107,4 +108,36 @@ test('旧计划中的高复杂度独立事项在启动时委派，深度上限�
   assert.equal((await s.start('main', 'T-001')).mode, 'delegate');
   const capped = make({ maxDepth: 0 }); await plan(capped, [task('复杂', { complexity: 'high', independent: true })]);
   const result = await capped.start('main', 'T-001'); assert.equal(result.mode, 'inline'); assert.match(result.executionReason, /深度上限/);
+});
+
+const deadPid = () => { const { pid } = spawnSync(process.execPath, ['-e', '']); return pid; };
+test('残留写锁只由一个竞争者接管，不会出现两个写入者', async () => {
+  await mkdir('.local/tests', { recursive: true });
+  for (let round = 0; round < 10; round++) {
+    const dir = await mkdtemp(join(process.cwd(), '.local/tests/stale-')); await writeFile(join(dir, 'writer.lock'), String(deadPid()));
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => new FileStore(dir).init()));
+    const winners = results.filter(r => r.status === 'fulfilled');
+    assert.equal(winners.length, 1, `round ${round}: ${winners.length} writers`);
+    for (const r of results) if (r.status === 'rejected') assert.ok(r.reason.code === 'EEXIST' || /active writer|lock is invalid/.test(r.reason.message), r.reason.message);
+    assert.equal(await readFile(join(dir, 'writer.lock'), 'utf8'), String(process.pid));
+    await winners[0].value.close();
+  }
+});
+test('崩溃遗留的接管标记过期后被清理，随后可以恢复写入', async () => {
+  await mkdir('.local/tests', { recursive: true }); const dir = await mkdtemp(join(process.cwd(), '.local/tests/breaker-'));
+  await writeFile(join(dir, 'writer.lock'), String(deadPid())); await writeFile(join(dir, 'writer.lock.break'), '');
+  await assert.rejects(new FileStore(dir).init(), { code: 'EEXIST' });
+  const old = new Date(Date.now() - 60000); await utimes(join(dir, 'writer.lock.break'), old, old);
+  await assert.rejects(new FileStore(dir).init(), { code: 'EEXIST' });
+  await assert.rejects(access(join(dir, 'writer.lock.break')));
+  const store = await new FileStore(dir).init(); await store.close();
+});
+test('过期和已确认的通知被清理，账本不随重复完成无限增长', async () => {
+  const s = make(); await plan(s, [task('实现')]);
+  for (let round = 1; round <= 5; round++) {
+    const t = await s.start('main', 'T-001'); await finish(s, 'main', t);
+    await s.update('main', 'T-001', { instructions: `第 ${round} 次修改` }, s.view('main').plan.tasks['T-001'].version);
+  }
+  const t = await s.start('main', 'T-001'); await finish(s, 'main', t);
+  const { outbox } = s.store.read(); assert.equal(outbox.length, 1); assert.equal(outbox[0].report.attemptId, t.attempt.id);
 });

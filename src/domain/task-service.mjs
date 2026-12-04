@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { normalizeDocuments } from './tool-view.mjs';
 
 const terminal = task => ['completed', 'cancelled'].includes(task.status);
 export class TaskflowError extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -15,16 +14,6 @@ export function resolveTask(plan, ref) {
 }
 export function sessionPlan(state, sessionId) { return Object.hasOwn(state.sessions, sessionId) ? state.plans[state.sessions[sessionId]] : undefined; }
 export function ownerOf(plan, task) { const parent = plan.tasks[task.parentId]; return parent ? parent.mode === 'delegate' && parent.executionSessionId ? parent.executionSessionId : ownerOf(plan, parent) : plan.rootSessionId; }
-export function recordParentOf(plan, task) {
-  const parent = plan.tasks[task.parentId];
-  if (!parent) return plan.rootSessionId;
-  // A completed result belongs to the attempt that actually produced it.
-  // Parent retries must not duplicate/reparent that successful history.
-  const original = task.recordSession?.created && task.recordSession.parentSessionId;
-  if (terminal(task) && original && (parent.sessionHistory?.some(h => h.sessionId === original) || parent.recordHistory?.some(h => h.id === original))) return original;
-  if (parent.mode === 'inline') return parent.recordSession?.created ? parent.recordSession.id : null;
-  return parent.executionSessionId && parent.executionCreated !== false ? parent.executionSessionId : null;
-}
 export function currentTask(plan, sid) {
   const record = Object.values(plan.tasks).find(t => t.recordSession?.id === sid || t.recordHistory?.some(r => r.id === sid));
   if (record) return record;
@@ -64,22 +53,21 @@ function reopen(plan, task) {
     if (t.status === 'completed') { t.status = 'pending'; t.version++; t.attempt = null; }
   }
 }
+// A notice matters only while it is unread and still matches the task's
+// completed attempt. Versions only grow, so a superseded notice never becomes
+// current again; dropping it and acknowledged ones keeps the ledger bounded.
+export function noticeCurrent(state, n) {
+  const t = state.plans[n.planId]?.tasks[n.taskId];
+  return t?.status === 'completed' && t.version === n.report.version && t.attempt?.id === n.report.attemptId;
+}
+export function pruneOutbox(state) { state.outbox = state.outbox.filter(n => !n.delivered && noticeCurrent(state, n)); }
 function stamp(plan, kind, taskId, detail) { plan.version++; plan.updatedAt = new Date().toISOString(); plan.events.push({ id: randomUUID(), kind, taskId, detail, at: plan.updatedAt }); plan.events = plan.events.slice(-500); }
 
 export class TaskService {
-  constructor(store, options = {}) { this.store = store; this.options = { maxDepth: 2, maxConcurrent: 2, maxTasks: 200, ...options }; this.listeners = new Set(); }
-  subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
-  async change(operation) { const value = await this.store.transaction(operation); for (const listener of this.listeners) { try { listener(); } catch {} } return value; }
+  constructor(store, options = {}) { this.store = store; this.options = { maxDepth: 2, maxConcurrent: 2, maxTasks: 200, ...options }; }
+  async change(operation) { return this.store.transaction(operation); }
   view(sid) { const state = this.store.read(), plan = sessionPlan(state, sid); return { revision: state.revision, plan: plan ?? null, currentTaskId: plan ? currentTask(plan, sid)?.id ?? null : null, tool: plan?.views[sid] ?? null, limits: this.options }; }
   scope(state, sid) { const plan = sessionPlan(state, sid); if (!plan) fail('no-plan', '当前会话尚未建立任务计划'); return plan; }
-  continuation(sid, ref, version) {
-    const p = this.scope(this.store.read(), sid), t = resolveTask(p, ref); authorize(p, sid, t);
-    if (t.version !== version) fail('stale', '任务要求已变更，请刷新后重试');
-    if (!['pending', 'paused', 'blocked', 'failed'].includes(t.status)) fail('state', '任务当前不可继续，请刷新状态');
-    const ancestors = []; for (let a = p.tasks[t.parentId]; a; a = p.tasks[a.parentId]) ancestors.unshift(a);
-    if (ancestors.some(a => a.status === 'cancelled')) fail('cancelled', '父任务已取消');
-    return structuredClone({ rootSessionId: p.rootSessionId, task: t, ancestors });
-  }
   async create(sid, input) {
     return this.change(state => {
       if (typeof sid !== 'string' || !sid || ['__proto__', 'prototype', 'constructor'].includes(sid)) fail('invalid', '会话 ID 无效');
@@ -179,22 +167,6 @@ export class TaskService {
     });
   }
   async activationReady(planId, taskId, attemptId) { return this.change(state => { const t = state.plans[planId]?.tasks[taskId]; if (t?.attempt?.id === attemptId) t.executionCreated = true; }); }
-  async reserveRecord(planId, taskId) {
-    return this.change(state => {
-      const p = state.plans[planId], t = p?.tasks[taskId];
-      if (!t || t.mode !== 'inline') fail('state', '该事项不是行内任务');
-      if (!t.attempts) fail('state', '事项尚未执行，不创建子会话');
-      const parentSessionId = recordParentOf(p, t);
-      if (!parentSessionId) fail('owner', '父事项会话尚未创建，稍后按原层级建立记录');
-      if (t.recordSession?.parentSessionId === parentSessionId) return structuredClone(t.recordSession);
-      if (t.recordSession) { t.recordHistory ??= []; t.recordHistory.push({ ...t.recordSession, status: t.report?.status || 'paused' }); }
-      t.recordSession = { id: randomUUID(), parentSessionId, created: false };
-      state.sessions[t.recordSession.id] = p.id;
-      return structuredClone(t.recordSession);
-    });
-  }
-  async recordReady(planId, taskId, recordId) { return this.change(state => { const p = state.plans[planId], t = p?.tasks[taskId]; if (t?.recordSession?.id === recordId) { t.recordSession.created = true; delete t.recordError; stamp(p, 'record', taskId, '行内事项子会话记录已保存'); } }); }
-  async recordError(planId, taskId, message) { return this.change(state => { const t = state.plans[planId]?.tasks[taskId]; if (t) t.recordError = String(message).slice(0, 1000); }); }
   async assessDecomposition(sid, ref, needsSplit, reason) {
     return this.change(state => {
       const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t);
@@ -220,18 +192,10 @@ export class TaskService {
       t.report = report; t.history.push(report); t.status = result.status;
       if (p.active[sid] === t.id) { const parent = p.tasks[t.parentId]; if (parent?.executionSessionId === sid && ['running', 'awaiting_children'].includes(parent.status)) p.active[sid] = parent.id; else delete p.active[sid]; }
       if (result.status === 'completed') { const key = `${p.id}:${t.id}:${version}:${attemptId}`; if (!state.outbox.some(n => n.id === key)) state.outbox.push({ id: key, planId: p.id, taskId: t.id, targetSessionId: ownerOf(p, t), report, delivered: false }); }
+      pruneOutbox(state);
       stamp(p, result.status, t.id, report.summary); return structuredClone(t);
     });
   }
-  async openView(sid, input) {
-    return this.change(state => { const p = this.scope(state, sid); if (!['browser', 'editor', 'terminal', 'plugin', 'orchestration'].includes(input.kind)) fail('invalid', '未知工具视图');
-      if (input.expectedId && (p.views[sid]?.id !== input.expectedId || (input.requireOpen && !p.views[sid]?.open))) return;
-      if (input.url) { const u = new URL(input.url); if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) fail('invalid', '浏览器地址必须为不含凭据的 HTTP(S) URL'); }
-      if (input.filePath && !normalizeDocuments(input).some(f => f.path === input.filePath)) fail('invalid', '文件路径必须为支持预览的本地或工作区文档路径');
-      p.views[sid] = { id: input.id || randomUUID(), kind: input.kind, title: String(input.title ?? input.kind).slice(0, 240), url: input.url ?? null, files: normalizeDocuments(input), phase: ['running', 'failed'].includes(input.phase) ? input.phase : 'ready', autoOpen: input.autoOpen !== false, sourceTool: String(input.sourceTool ?? '').slice(0, 240), content: String(input.content ?? '').slice(0, 100000), open: true, taskId: currentTask(p, sid)?.id ?? null }; stamp(p, 'tool', p.views[sid].taskId, input.kind);
-    });
-  }
-  async closeView(sid) { return this.change(state => { const p = this.scope(state, sid); if (p.views[sid]) p.views[sid].open = false; }); }
   async focus(sid, ref) { return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t); if (ownerOf(p, t) !== sid && t.executionSessionId !== sid) fail('forbidden', '请先切换到此任务负责会话'); p.active[sid] = t.id; }); }
   async reorder(sid, ref, direction, version) {
     return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t);
