@@ -34,6 +34,16 @@ function authorize(plan, sid, task) {
   const bound = Object.values(plan.tasks).find(t => (t.executionSessionId === sid && t.mode === 'delegate') || t.recordSession?.id === sid);
   if (!bound || (task.id !== bound.id && !descendants(plan, bound.id).some(t => t.id === task.id))) fail('forbidden', '只能操作当前会话负责的任务及其下级');
 }
+// The main (root) session owns goals, decisions and direction. A sub-session
+// only executes the task it was dispatched: it may break that task down, but
+// changing, cancelling or moving the assignment itself is a decision.
+function guardAssignment(plan, sid, task) {
+  if (sid !== plan.rootSessionId && task.mode === 'delegate' && task.executionSessionId === sid) fail('decision-required', '子会话不能修改、取消或移动主会话分派的事项；请用 taskflow_ask 请示主会话决策');
+}
+const decisionCurrent = (plan, d) => { const t = plan.tasks[d.taskId]; return !!t && t.version === d.version && t.attempt?.id === d.attemptId && ['running', 'awaiting_children'].includes(t.status); };
+export function decisionView(plan, d) { return { ...structuredClone(d), status: d.status === 'pending' && !decisionCurrent(plan, d) ? 'expired' : d.status }; }
+export function pendingDecisions(plan, taskId) { return Object.values(plan.decisions ?? {}).filter(d => d.status === 'pending' && (taskId === undefined || d.taskId === taskId) && decisionCurrent(plan, d)); }
+const optionalText = (value, label, max) => value === undefined ? undefined : text(value, label, max);
 function validateGraph(plan) {
   // A parent cannot finish until its descendants finish. Depending on a
   // completed ancestor deadlocks that contract; explain how to model phases.
@@ -66,7 +76,14 @@ function stamp(plan, kind, taskId, detail) { plan.version++; plan.updatedAt = ne
 export class TaskService {
   constructor(store, options = {}) { this.store = store; this.options = { maxDepth: 2, maxConcurrent: 2, maxTasks: 200, ...options }; }
   async change(operation) { return this.store.transaction(operation); }
-  view(sid) { const state = this.store.read(), plan = sessionPlan(state, sid); return { revision: state.revision, plan: plan ?? null, currentTaskId: plan ? currentTask(plan, sid)?.id ?? null : null, tool: plan?.views[sid] ?? null, limits: this.options }; }
+  view(sid) {
+    const state = this.store.read(), plan = sessionPlan(state, sid);
+    if (!plan) return { revision: state.revision, plan: null, role: null, currentTaskId: null, decisions: [], tool: null, limits: this.options };
+    const main = sid === plan.rootSessionId;
+    // The main session sees every open request it must answer; a sub-session sees its own requests and their answers.
+    const decisions = Object.values(plan.decisions ?? {}).filter(d => main ? d.status === 'pending' && decisionCurrent(plan, d) : d.askedBy === sid).map(d => decisionView(plan, d));
+    return { revision: state.revision, plan, role: main ? 'main' : 'sub', currentTaskId: currentTask(plan, sid)?.id ?? null, decisions, tool: plan.views[sid] ?? null, limits: this.options };
+  }
   scope(state, sid) { const plan = sessionPlan(state, sid); if (!plan) fail('no-plan', '当前会话尚未建立任务计划'); return plan; }
   async create(sid, input) {
     return this.change(state => {
@@ -111,7 +128,7 @@ export class TaskService {
     });
   }
   async update(sid, ref, patch, version) {
-    return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t);
+    return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t); guardAssignment(p, sid, t);
       if (t.version !== version) fail('stale', '任务要求已变更，请刷新');
       if (!patch || !Object.keys(patch).length || Object.keys(patch).some(k => !['title', 'instructions', 'criteria', 'complexity', 'independent', 'mode', 'dependsOn', 'parentId'].includes(k))) fail('invalid', '任务修改字段无效');
       if (t.status === 'cancelled') fail('cancelled', '已取消任务不可修改');
@@ -132,7 +149,7 @@ export class TaskService {
     });
   }
   async cancel(sid, ref, version) {
-    return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t); if (version !== t.version) fail('stale', '任务版本已变化');
+    return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t); guardAssignment(p, sid, t); if (version !== t.version) fail('stale', '任务版本已变化');
       for (const item of [t, ...descendants(p, t.id)]) { item.status = 'cancelled'; item.version++; item.attempt = null; item.history.push({ kind: 'cancel', at: new Date().toISOString() }); }
       stamp(p, 'cancel', t.id, '保留任务与会话历史'); return structuredClone(t);
     });
@@ -188,6 +205,7 @@ export class TaskService {
       if (!['running', 'awaiting_children'].includes(t.status)) fail('state', '任务当前未在执行');
       if (!['completed', 'failed', 'blocked'].includes(result.status)) fail('invalid', '无效结果状态');
       if (result.status === 'completed' && children(p, t.id).some(c => !terminal(c))) fail('children', '下级任务尚未结束，完成本层剩余工作后再报告');
+      if (result.status === 'completed' && pendingDecisions(p, t.id).length) fail('decision-pending', '仍有等待主会话答复的决策请示，不能报告完成；收到决定后继续，或报告 blocked');
       const report = { status: result.status, summary: text(result.summary, '完成摘要'), version, attemptId, at: new Date().toISOString() };
       t.report = report; t.history.push(report); t.status = result.status;
       if (p.active[sid] === t.id) { const parent = p.tasks[t.parentId]; if (parent?.executionSessionId === sid && ['running', 'awaiting_children'].includes(parent.status)) p.active[sid] = parent.id; else delete p.active[sid]; }
@@ -198,13 +216,43 @@ export class TaskService {
   }
   async focus(sid, ref) { return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t); if (ownerOf(p, t) !== sid && t.executionSessionId !== sid) fail('forbidden', '请先切换到此任务负责会话'); p.active[sid] = t.id; }); }
   async reorder(sid, ref, direction, version) {
-    return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t);
+    return this.change(state => { const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t); guardAssignment(p, sid, t);
       if (p.version !== version) fail('stale', '计划顺序已变化，请刷新');
       if (![1, -1].includes(direction)) fail('invalid', 'direction 必须为 1 或 -1');
       const all = Object.values(p.tasks), siblings = all.filter(x => x.parentId === t.parentId), target = siblings[siblings.indexOf(t) + direction];
       if (!target) return;
       const a = all.indexOf(t), b = all.indexOf(target); [all[a], all[b]] = [all[b], all[a]];
       p.tasks = Object.fromEntries(all.map(x => [x.id, x])); stamp(p, 'reorder', t.id, direction < 0 ? '同级上移' : '同级下移');
+    });
+  }
+  /** A sub-session escalates a decision about the task it is executing to the main session. */
+  async ask(sid, ref, attemptId, version, input) {
+    return this.change(state => {
+      const p = this.scope(state, sid), t = resolveTask(p, ref); authorize(p, sid, t);
+      if (sid === p.rootSessionId) fail('invalid', '主会话负责决策，无需请示；超出用户目标或不可逆的事项请直接询问用户');
+      if (t.version !== version || t.attempt?.id !== attemptId) fail('stale', '任务版本或本次执行已失效');
+      if (t.executionSessionId !== sid || !['running', 'awaiting_children'].includes(t.status)) fail('forbidden', '只能为本会话正在执行的事项请示决策');
+      if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 6)) fail('invalid', '备选方案最多 6 个');
+      p.decisions ??= {}; p.decisionSeq = (p.decisionSeq ?? 0) + 1;
+      const d = { id: `D-${String(p.decisionSeq).padStart(3, '0')}`, taskId: t.id, attemptId, version, askedBy: sid, question: text(input.question, '决策问题', 4000),
+        options: (input.options ?? []).map((o, i) => text(o, `方案 ${i + 1}`, 1000)), recommendation: optionalText(input.recommendation, '建议方案', 2000), context: optionalText(input.context, '背景与影响', 8000),
+        status: 'pending', answer: null, answeredBy: null, askedAt: new Date().toISOString(), answeredAt: null };
+      p.decisions[d.id] = d; t.history.push({ kind: 'decision-asked', decisionId: d.id, summary: d.question, at: d.askedAt });
+      stamp(p, 'ask', t.id, `${d.id} 请示主会话：${d.question}`); return structuredClone(d);
+    });
+  }
+  /** Only the main session answers. An answer to a superseded attempt is refused: the executor that asked is gone. */
+  async decide(sid, decisionId, answer) {
+    return this.change(state => {
+      const p = this.scope(state, sid);
+      if (sid !== p.rootSessionId) fail('forbidden', '只有主会话能做出决策；子会话请用 taskflow_ask 请示');
+      const d = p.decisions?.[decisionId]; if (!d) fail('not-found', `找不到决策请示：${decisionId}`);
+      if (d.status !== 'pending') fail('state', '该请示已经答复');
+      if (!decisionCurrent(p, d)) { d.status = 'expired'; stamp(p, 'decision-expired', d.taskId, d.id); fail('stale', '请示所属执行已失效，无需答复；需要时重新启动该事项'); }
+      d.status = 'answered'; d.answer = text(answer, '决定', 8000); d.answeredBy = sid; d.answeredAt = new Date().toISOString();
+      const t = p.tasks[d.taskId]; t.history.push({ kind: 'decision-answered', decisionId: d.id, summary: d.answer, at: d.answeredAt });
+      stamp(p, 'decide', d.taskId, `${d.id} 主会话决定：${d.answer}`);
+      return { decision: structuredClone(d), executionSessionId: t.executionSessionId, taskId: t.id };
     });
   }
   async recover() { return this.change(state => { for (const p of Object.values(state.plans)) for (const t of Object.values(p.tasks)) if (['running', 'queued', 'awaiting_children'].includes(t.status)) { t.status = 'paused'; t.attempt = null; stamp(p, 'recovery', t.id, '宿主中断，保留计划；需明确继续执行'); } }); }

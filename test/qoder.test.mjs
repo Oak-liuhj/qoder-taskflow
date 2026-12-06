@@ -220,7 +220,7 @@ test('Qoder：ZIP 白名单、哈希、许可证与脱离源码的 MCP 握手/�
   assert.equal(client.getServerVersion().version, version, 'Distributed MCP must advertise the release version');
   const invoke = client.callTool.bind(client);
   client.callTool = request => invoke({ ...request, arguments: { projectPath: dir, ...request.arguments } });
-  const listing = await client.listTools(); assert.equal(listing.tools.length, 18);
+  const listing = await client.listTools(); assert.equal(listing.tools.length, 20);
   const panel = listing.tools.find(t => t.name === 'taskflow_panel'); assert.equal(panel._meta.ui.resourceUri, PANEL_URI);
   assert.deepEqual(panel._meta['qoder/ui'].entrypoints, [{ type: 'thread' }]);
   assert.equal(panel.title, '任务'); assert.match(panel.icons[0].src, /^data:image\/svg\+xml,/);
@@ -267,7 +267,10 @@ test('Qoder：ZIP 白名单、哈希、许可证与脱离源码的 MCP 握手/�
 test('Qoder：Hook 注入真实会话身份，能冷读取原计划；无身份时不伪造', async t => {
   const { dir } = await fixture(t), base = join(dir, 'state');
   const directory = await projectDirectory(dir, base);
-  await execute(directory, 'taskflow_plan', { sessionId: 'known', title: '历史计划', goal: '继续工作', tasks: [{ title: '事项' }] });
+  await execute(directory, 'taskflow_plan', { sessionId: 'known', title: '历史计划', goal: '继续工作', tasks: [{ title: '事项' }, { title: '委派', mode: 'delegate' }] });
+  const { task, dispatch } = await execute(directory, 'taskflow_start', { sessionId: 'known', taskId: 'T-002' });
+  const bound = await execute(directory, 'taskflow_claim', { sessionId: 'worker', planSessionId: dispatch.planSessionId, taskId: task.id, attemptId: task.attempt.id, version: task.version });
+  await execute(directory, 'taskflow_ask', { sessionId: 'worker', taskId: bound.id, attemptId: bound.attempt.id, version: bound.version, question: '选哪个方案？' });
   const run = input => new Promise((resolve, reject) => {
     const child = execFile(process.execPath, [join(root, 'dist/qoder-taskflow/runtime/hook.cjs')], { env: { ...process.env, TASKFLOW_QODER_DATA: base } }, (err, stdout, stderr) => err ? reject(err) : resolve({ stdout, stderr }));
     child.stdin.end(JSON.stringify(input));
@@ -275,6 +278,9 @@ test('Qoder：Hook 注入真实会话身份，能冷读取原计划；无身份�
   const main = await run({ hook_event_name: 'SessionStart', session_id: 'known', cwd: dir });
   const output = JSON.parse(main.stdout); assert.equal(output.hookSpecificOutput.hookEventName, 'SessionStart');
   assert.match(output.hookSpecificOutput.additionalContext, /历史计划/); assert.equal(main.stderr, '');
+  assert.match(output.hookSpecificOutput.additionalContext, /你是此计划的主会话.*有 1 项子会话决策请示待答复/);
+  const worker = JSON.parse((await run({ hook_event_name: 'UserPromptSubmit', session_id: 'worker', cwd: dir })).stdout).hookSpecificOutput.additionalContext;
+  assert.match(worker, /你是此计划的子会话/); assert.doesNotMatch(worker, /你是此计划的主会话/);
   assert.ok(output.hookSpecificOutput.additionalContext.includes(JSON.stringify(await realpath(dir))));
   const child = JSON.parse((await run({ hook_event_name: 'SubagentStart', session_id: 'known', agent_id: 'real-child', cwd: dir })).stdout);
   assert.match(child.hookSpecificOutput.additionalContext, /real-child/);
@@ -404,4 +410,44 @@ test('Qoder：确认后的通知从账本移除', async t => {
   const [notice] = (await call('taskflow_notifications')).notifications;
   assert.deepEqual((await call('taskflow_notifications', { ack: [notice.id] })).notifications, []);
   assert.deepEqual((await snapshot(join(dir, 'data'))).outbox, []);
+});
+
+test('Qoder：子会话只执行不决策，决策请示主会话并按答复继续', async t => {
+  const { call } = await fixture(t);
+  await plan(call, [{ title: '实现导出', mode: 'delegate', instructions: '导出报表', criteria: '能导出' }]);
+  const started = await start(call), task = await claim(call, started, 'sub');
+  // The assignment itself belongs to the main session.
+  await assert.rejects(call('taskflow_update', { taskId: 'T-001', version: task.version, patch: { criteria: '不用导出了' } }, 'sub'), { code: 'decision-required' });
+  await assert.rejects(call('taskflow_cancel', { taskId: 'T-001', version: task.version }, 'sub'), { code: 'decision-required' });
+  // Breaking the task down stays an execution detail.
+  const [child] = await call('taskflow_add', { tasks: [{ title: '写导出代码' }] }, 'sub');
+  await call('taskflow_update', { taskId: child.id, version: child.version, patch: { instructions: '先写 CSV' } }, 'sub');
+  await assert.rejects(call('taskflow_ask', { ...attempt(started.task), question: '自己问自己' }), { code: 'invalid' });
+  const asked = await call('taskflow_ask', { ...attempt(task), question: '导出 CSV 还是 Excel？', options: ['CSV：简单', 'Excel：需新依赖'], recommendation: 'CSV', context: '要求未指定格式' }, 'sub');
+  assert.equal(asked.decision.id, 'D-001'); assert.equal(asked.decision.status, 'pending'); assert.match(asked.instruction, /等待主会话决策 D-001/);
+  const main = await call('taskflow_status');
+  assert.equal(main.role, 'main'); assert.deepEqual(main.decisions.map(d => d.id), ['D-001']);
+  assert.equal((await call('taskflow_status', {}, 'sub')).role, 'sub');
+  await call('taskflow_cancel', { taskId: child.id, version: 2 }, 'sub');
+  await assert.rejects(finish(call, task, 'sub'), { code: 'decision-pending' });
+  await assert.rejects(call('taskflow_decide', { decisionId: 'D-001', answer: '我自己定' }, 'sub'), { code: 'forbidden' });
+  const decided = await call('taskflow_decide', { decisionId: 'D-001', answer: '用 CSV，不引入新依赖' });
+  assert.equal(decided.executionSessionId, 'sub'); assert.match(decided.instruction, /send_message_to_chat_session/);
+  await assert.rejects(call('taskflow_decide', { decisionId: 'D-001', answer: '改主意' }), { code: 'state' });
+  const sub = await call('taskflow_status', {}, 'sub');
+  assert.equal(sub.decisions[0].status, 'answered'); assert.equal(sub.decisions[0].answer, '用 CSV，不引入新依赖');
+  assert.deepEqual((await call('taskflow_status')).decisions, []);
+  await finish(call, task, 'sub');
+});
+
+test('Qoder：执行失效后旧请示过期，不能再答复', async t => {
+  const { call } = await fixture(t);
+  await plan(call, [{ title: '迁移数据', mode: 'delegate' }]);
+  const task = await claim(call, await start(call), 'sub');
+  await call('taskflow_ask', { ...attempt(task), question: '是否删除旧表？' }, 'sub');
+  await call('taskflow_pause', { taskId: 'T-001', version: task.version, reason: '子会话中断' });
+  assert.deepEqual((await call('taskflow_status')).decisions, []);
+  assert.equal((await call('taskflow_status', {}, 'sub')).decisions[0].status, 'expired');
+  await assert.rejects(call('taskflow_decide', { decisionId: 'D-001', answer: '删除' }), { code: 'stale' });
+  await assert.rejects(call('taskflow_decide', { decisionId: 'D-009', answer: '删除' }), { code: 'not-found' });
 });

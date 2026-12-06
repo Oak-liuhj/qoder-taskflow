@@ -73,8 +73,8 @@ export async function execute(directory, name, a) {
           dependencies: t.dependsOn.map(id => ({ id, report: p.tasks[id].report })),
           title: `${t.id} ${t.title}`,
           execution: { kind: 'native-chat-session', visible: true, createTool: 'create_chat_session', callbackMode: 'supervise', waitTool: 'wait_chat_sessions', readTool: 'read_chat_session', allowEmbeddedAgent: false },
-          workerInstructions: '你是此 dispatch 的独立聊天子会话，只执行该事项。使用自己的 SessionStart/UserPromptSubmit Hook 提供的真实 session_id 作为 sessionId，与 dispatch 一致的 projectPath；不要使用父会话身份或创建自己的新计划。先 taskflow_claim，传 planSessionId、taskId、attemptId、version、自己的 sessionId、projectPath；成功后 taskflow_status 读取要求和依赖结果。中高复杂度先 taskflow_assess，按需保存实际拆解。taskflow_progress 保存公开操作和验证，不存私有推理。最后 taskflow_complete 按原 attemptId/version 保存 completed/blocked/failed 及证据；保存成功才返回最终摘要。缺真实身份/路径或认领失败时停止并报告，不得伪造。遵守父任务的执行约束。',
-          instruction: '发现并读取 Qoder 原生 create_chat_session 工具的实际 schema（可能带 mcp__builtin__ 前缀），用自包含 prompt 传完整 dispatch 和 workerInstructions，callbackMode:supervise，创建并启动左侧可见的独立聊天子会话。使用相同项目；已注册项目先 list_workspaces 匹配真实 workspaceId，当前默认工作区可按宿主说明省略 workspaceId。不可用 Agent/general-purpose/taskflow-worker 替代可见会话，不猜参数或 ID。保留宿主返回的 sessionId/sessionRef，以 supervise 接收结果；疑似回调遗漏用 wait_chat_sessions(timeoutMs:0) 检查，read_chat_session 读取结果，再读取 Taskflow 通知并确认。创建或 idle 不等于任务完成。工具缺失或确定创建失败时明确报告，由父会话 taskflow_pause 留证，重试前重新 start；创建结果不确定时先查已有会话，不能重复创建；父会话不能代为 claim/complete。'
+          workerInstructions: '你是此 dispatch 的独立聊天子会话，只执行该事项，不做决策：目标、方向和决策归主会话。使用自己的 SessionStart/UserPromptSubmit Hook 提供的真实 session_id 作为 sessionId，与 dispatch 一致的 projectPath；不要使用父会话身份或创建自己的新计划。先 taskflow_claim，传 planSessionId、taskId、attemptId、version、自己的 sessionId、projectPath；成功后 taskflow_status 读取要求和依赖结果。中高复杂度先 taskflow_assess，按需保存实际拆解。taskflow_progress 保存公开操作和验证，不存私有推理。遇到需要决策的情况（要求不清或互相矛盾、需在实质不同的方案间取舍、超出或缩小事项范围、修改要求或完成标准、删除数据、发布部署或其他不可逆及对外操作、依赖结果与要求冲突）时，不要自行选择：先 taskflow_ask 向主会话请示，写清问题、备选方案、你的建议和影响，然后停止涉及该决策的工作，以“等待主会话决策 D-xxx”结束本轮；收到主会话消息后 taskflow_status 读取 decisions 中的决定，严格按决定继续。不影响该决策的工作可以继续。不得修改、取消或移动分派给你的事项本身；有待答复请示时不能报告 completed。最后 taskflow_complete 按原 attemptId/version 保存 completed/blocked/failed 及证据；保存成功才返回最终摘要。缺真实身份/路径或认领失败时停止并报告，不得伪造。遵守父任务的执行约束。',
+          instruction: '发现并读取 Qoder 原生 create_chat_session 工具的实际 schema（可能带 mcp__builtin__ 前缀），用自包含 prompt 传完整 dispatch 和 workerInstructions，callbackMode:supervise，创建并启动左侧可见的独立聊天子会话。使用相同项目；已注册项目先 list_workspaces 匹配真实 workspaceId，当前默认工作区可按宿主说明省略 workspaceId。不可用 Agent/general-purpose/taskflow-worker 替代可见会话，不猜参数或 ID。保留宿主返回的 sessionId/sessionRef，以 supervise 接收结果；疑似回调遗漏用 wait_chat_sessions(timeoutMs:0) 检查，read_chat_session 读取结果，再读取 Taskflow 通知并确认。创建或 idle 不等于任务完成。工具缺失或确定创建失败时明确报告，由父会话 taskflow_pause 留证，重试前重新 start；创建结果不确定时先查已有会话，不能重复创建；父会话不能代为 claim/complete。子会话会用 taskflow_ask 请示决策并以“等待主会话决策 D-xxx”结束本轮；主会话读取 taskflow_status 的 decisions，在用户目标范围内做出决定并 taskflow_decide 记录，再用 send_message_to_chat_session 把决定发给该子会话；超出用户目标或不可逆的决定先询问用户。'
         } : null };
       }
       case 'taskflow_claim': {
@@ -102,6 +102,14 @@ export async function execute(directory, name, a) {
         const p = s.scope(s.store.read(), a.sessionId), t = resolveTask(p, a.taskId);
         if (t.executionSessionId !== a.sessionId) fail('forbidden', '只能由真实执行 Agent 提交最终结果');
         return s.settle(a.sessionId, a.taskId, a.attemptId, a.version, { status: a.status, summary: a.summary }, t.mode === 'delegate');
+      }
+      case 'taskflow_ask': {
+        const d = await s.ask(a.sessionId, a.taskId, a.attemptId, a.version, a);
+        return { decision: d, instruction: `已请示主会话（${d.id}）。停止涉及此决策的工作，不要自行选择方案；不依赖该决策的工作可以继续。以“等待主会话决策 ${d.id}：<问题>”结束本轮，主会话会通过 supervise 回调收到。收到主会话消息后 taskflow_status 读取 decisions 中 ${d.id} 的决定，严格按决定执行。有待答复请示时不能报告 completed；长时间无答复可报告 blocked 并说明原因。` };
+      }
+      case 'taskflow_decide': {
+        const result = await s.decide(a.sessionId, a.decisionId, a.answer);
+        return { ...result, instruction: `决定已记录。用 send_message_to_chat_session 通知执行 ${result.taskId} 的子会话（创建时保留的 sessionId/sessionRef），消息写明 ${a.decisionId} 和决定内容，并提示其 taskflow_status 读取后继续。子会话结束前不要代其执行。` };
       }
       case 'taskflow_wait': live(s, a); await s.wait(a.sessionId, a.taskId); return s.view(a.sessionId);
       case 'taskflow_resume': {
