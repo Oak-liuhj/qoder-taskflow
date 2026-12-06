@@ -6,10 +6,21 @@ Qoder 加载插件 manifest、技能、命令与 Hook。Hook 将真实 sessionId
 
 1. taskflow_status 读取当前项目、当前会话关联的计划。
 2. taskflow_plan 或增量工具建立、调整权威任务树。
-3. taskflow_start 启动事项；inline 由当前会话执行，delegate 返回 dispatch。
+3. taskflow_start 启动事项；inline 由当前会话执行，delegate 返回 dispatch（含子会话的执行与请示规则）。
 4. 父会话发现宿主 create_chat_session 的实际 schema，创建原生可见聊天，保留真实回执。
 5. 子会话以自身 Hook 身份调用 taskflow_claim，按 attemptId、version 和项目路径认领。
-6. progress 保存可观察执行摘要，complete 原子保存结果；父会话通过宿主回调或 wait/read 获取最终回复，并读取、确认账本通知。
+6. 执行中需要决策时，子会话 taskflow_ask 请示，主会话 taskflow_decide 答复（见下节）。
+7. progress 保存可观察执行摘要，complete 原子保存结果；父会话通过宿主回调或 wait/read 获取最终回复，并读取、确认账本通知。
+
+## 主会话与子会话
+
+创建计划的根会话是主会话，负责目标、决策和方向；被委派的子会话（含多层下级）只执行分派的事项。决策请示是账本中的一等记录（plan.decisions，ID 为 D-001 起）：
+
+1. 子会话 taskflow_ask 保存问题、备选方案、建议与背景，绑定当前任务的 attemptId 和 version，然后停止相关工作，以“等待主会话决策 D-xxx”结束本轮；supervise 回调把这条消息交给主会话。
+2. 主会话在 taskflow_status 的 decisions 中看到所有当前有效的请示，taskflow_decide 记录决定（只有根会话可以调用），再用宿主 send_message_to_chat_session 把决定发给子会话。
+3. 子会话在 taskflow_status 的 decisions 中读取答复并继续。
+
+领域层强制分工：子会话不能 update、cancel 或 reorder 分派给自己的事项（decision-required），但可以拆解和调整自己创建的下级；存在当前有效的待答复请示时不能以 completed 结束（decision-pending）。请示绑定执行尝试，暂停、要求变更或取消使尝试失效后，请示视为 expired，主会话无法再答复。Hook 按会话角色注入职责提示，并提醒主会话处理待答复的请示。
 
 ## 状态与隔离
 

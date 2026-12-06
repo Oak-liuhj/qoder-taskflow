@@ -14,7 +14,7 @@ const validator = new AjvJsonSchemaValidator();
 const validators = new Map(tools.map(t => [t.name, validator.getValidator(t.inputSchema)]));
 const server = new Server({ name: 'qoder-taskflow', version: VERSION }, {
   capabilities: { tools: {}, resources: {} },
-  instructions: '使用 Hook 注入的真实 sessionId。已有计划通过增量操作维护，执行到该项才 start/claim。delegate 必须用原生 create_chat_session 创建可见聊天子会话，子会话以自己的 session_id 认领，不用内嵌 Agent 替代；发现宿主实际 schema 后调用。结果先持久化，再由父会话原生 wait/read 读取。taskflow_panel 提供 MCP Apps 任务树。',
+  instructions: '主会话负责目标、决策和方向，管理子会话；子会话只执行分派事项，需要决策时用 taskflow_ask 请示主会话并等待，主会话用 taskflow_decide 答复。使用 Hook 注入的真实 sessionId。已有计划通过增量操作维护，执行到该项才 start/claim。delegate 必须用原生 create_chat_session 创建可见聊天子会话，子会话以自己的 session_id 认领，不用内嵌 Agent 替代；发现宿主实际 schema 后调用。结果先持久化，再由父会话原生 wait/read 读取。taskflow_panel 提供 MCP Apps 任务树。',
 });
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
 server.setRequestHandler(CallToolRequestSchema, async request => {
