@@ -1,0 +1,31 @@
+name: New language / 新语言
+description: Propose a new UI language for the Taskflow panel
+labels: ["i18n"]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      description: Native name of the language
+      placeholder: e.g. Deutsch, Português (Brasil)
+    validations:
+      required: true
+  - type: input
+    id: tag
+    attributes:
+      label: Locale tag (BCP 47)
+      description: File name you will add under src/qoder/locales/
+      placeholder: e.g. de.json, pt-BR.json
+    validations:
+      required: true
+  - type: checkboxes
+    id: commitment
+    attributes:
+      label: Commitment
+      options:
+        - label: I can maintain this locale and review future key updates
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything reviewers should know (terminology choices, RTL, screenshots)

@@ -145,6 +145,13 @@ npm run check
 
 检查会构建并验证 `dist/qoder-taskflow-0.2.1.zip` 和 `dist/qoder-taskflow/`，同时生成逐文件哈希、依赖许可证清单与 `dist/SHA256SUMS.txt`。仅构建运行 `npm run build`。开发和发布流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)、[docs/PUBLISHING.md](docs/PUBLISHING.md)。
 
+## 界面语言（i18n）
+
+面板内置英文（默认）与中文（`zh-CN`）。界面跟随浏览器语言；在面板 URL 后加
+`?lang=<tag>` 可强制指定。新增语言只需一个 JSON 文件：把
+`src/qoder/locales/en.json` 复制为 `<tag>.json`，翻译后运行 `npm test`。
+详见 [docs/i18n.md](docs/i18n.md)。
+
 ## 许可
 
 本项目采用 Apache-2.0；打包的第三方库许可随包附于 THIRD_PARTY_NOTICES.txt。这是社区插件。

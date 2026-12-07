@@ -80,6 +80,13 @@ Project ledgers live under `QODER_PLUGIN_DATA/projects/<path SHA256>/taskflow.js
 
 Prior real-host verification covers Qoder Desktop **0.5.14 stable**: session panels, Hooks, one native visible child chat, completion callbacks and durable results. Automated release verification is documented in the source repository's docs/qoder-adaptation.md. Recursive native chats, cross-device execution and real interrupted-run recovery still need host testing. Fixed chat-header buttons and native sidebar indentation require host APIs.
 
+## UI languages
+
+The panel ships English (default) and Chinese (`zh-CN`). The UI follows the
+browser locale; append `?lang=<tag>` to the panel URL to force one. Adding a
+language is a JSON-only change: copy `src/qoder/locales/en.json` to
+`<tag>.json`, translate, run `npm test`. See [docs/i18n.md](docs/i18n.md).
+
 ## Development
 
 Building requires Node.js ≥20.
