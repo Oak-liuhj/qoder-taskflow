@@ -4,7 +4,7 @@
 
 **Qoder 的持久任务编排插件。** 把复杂目标拆成任务树，按依赖推进；主会话把控目标和决策，具体事项交给 Qoder 原生聊天子会话执行；每一步的过程、验证、结果和产物都持久保存，跨对话轮次和重启不丢失。
 
-当前版本：**0.2.0**（2026-12-07）。插件广场提交状态见 [发布记录](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/marketplace/SUBMISSION.md)。
+当前版本：**0.2.1**（2026-12-07）。插件广场提交状态见 [发布记录](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/marketplace/SUBMISSION.md)。
 
 ## 目录
 
@@ -38,7 +38,7 @@
 
 ### 2. 安装插件
 
-Qoder 桌面：**扩展 → 插件 → 添加插件 → 上传插件**，选择 `qoder-taskflow-0.2.0.zip`，按宿主提示重新加载。插件广场公开后，也可搜索 qoder-taskflow，确认作者 Oak-liuhj 和源码仓库后安装。
+Qoder 桌面：**扩展 → 插件 → 添加插件 → 上传插件**，选择 `qoder-taskflow-0.2.1.zip`，按宿主提示重新加载。插件广场公开后，也可搜索 qoder-taskflow，确认作者 Oak-liuhj 和源码仓库后安装。
 
 支持插件 CLI 的 Qoder 环境可验证并安装解压后的目录：
 
@@ -143,7 +143,7 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-检查会构建并验证 `dist/qoder-taskflow-0.2.0.zip` 和 `dist/qoder-taskflow/`，同时生成逐文件哈希、依赖许可证清单与 `dist/SHA256SUMS.txt`。仅构建运行 `npm run build`。开发和发布流程见 [docs/DEVELOPMENT.md](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/docs/DEVELOPMENT.md)、[docs/PUBLISHING.md](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/docs/PUBLISHING.md)。
+检查会构建并验证 `dist/qoder-taskflow-0.2.1.zip` 和 `dist/qoder-taskflow/`，同时生成逐文件哈希、依赖许可证清单与 `dist/SHA256SUMS.txt`。仅构建运行 `npm run build`。开发和发布流程见 [docs/DEVELOPMENT.md](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/docs/DEVELOPMENT.md)、[docs/PUBLISHING.md](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/docs/PUBLISHING.md)。
 
 ## 许可
 

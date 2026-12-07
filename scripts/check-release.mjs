@@ -76,6 +76,10 @@ for (const agent of manifest.agents) {
   assert.match(agent, /\.md$/);
   assert.ok(required.includes(agent.replace(/^\.\//, '')));
 }
+// Windows cannot rename or delete a directory that is a running process's
+// working directory, so a cwd inside the plugin root blocks host updates.
+const mcp = JSON.parse(Buffer.from(entries['.mcp.json']).toString());
+for (const [name, server] of Object.entries(mcp.mcpServers)) assert.equal(server.cwd, undefined, `MCP server ${name} must not set cwd inside the plugin directory`);
 const notices = Buffer.from(entries['THIRD_PARTY_NOTICES.txt']).toString();
 for (const name of ['@modelcontextprotocol/sdk', '@modelcontextprotocol/ext-apps', 'react', 'react-dom', 'marked']) {
   assert.ok(report.thirdPartyPackages.some(id => id.startsWith(name + '@')), `Missing bundled package: ${name}`);
@@ -85,7 +89,7 @@ for (const path of ['README.md', 'README_en.md', 'CHANGELOG.md']) assert.ok(Buff
 const result = {
   name: pkg.name, version: pkg.version, archive: report.archive, sha256: report.sha256,
   files: required.length, thirdPartyPackages: report.thirdPartyPackages,
-  checks: ['stable-version-consistency', 'qoder-only-dependencies', 'manifest-components', 'archive-allowlist', 'directory-parity', 'file-hashes', 'third-party-licenses'],
+  checks: ['stable-version-consistency', 'qoder-only-dependencies', 'manifest-components', 'archive-allowlist', 'directory-parity', 'file-hashes', 'third-party-licenses', 'no-plugin-cwd'],
   status: 'passed',
 };
 await writeFile(join(root, 'dist/qoder-release-validation.json'), JSON.stringify(result, null, 2) + '\n');
