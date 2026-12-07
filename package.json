@@ -11,7 +11,9 @@
     "test:qoder": "node --test test/qoder.test.mjs",
     "check": "npm test && npm run check:release",
     "check:release": "node scripts/check-release.mjs",
-    "check:package": "npm run check:release"
+    "check:package": "npm run check:release",
+    "gen:locales": "node scripts/gen-locales.mjs",
+    "pretest": "node scripts/gen-locales.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

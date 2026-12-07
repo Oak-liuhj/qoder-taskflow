@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import './gen-locales.mjs';
 import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,7 +55,7 @@ const panel = await build({ absWorkingDir: root, entryPoints: ['src/qoder/panel.
 await collectLicenses(panel.metafile);
 const js = panel.outputFiles.find(f => f.path.endsWith('.js')).text.replaceAll('</script', '<\\/script');
 const css = panel.outputFiles.find(f => f.path.endsWith('.css')).text;
-await save('runtime/panel.html', `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Taskflow</title><style>${css}</style></head><body><div id="root"></div><script>${js}</script></body></html>`);
+await save('runtime/panel.html', `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Taskflow</title><style>${css}</style></head><body><div id="root"></div><script>${js}</script></body></html>`);
 await save('THIRD_PARTY_NOTICES.txt', [...notices].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v).join('\n\n'));
 const zip = zipSync(Object.fromEntries([...files].sort(([a], [b]) => a.localeCompare(b)).map(([path, data]) => [path, [data, { mtime: new Date('1980-01-01T00:00:00Z') }]])), { level: 9 });
 const zipPath = join(root, 'dist', `qoder-taskflow-${manifest.version}.zip`);

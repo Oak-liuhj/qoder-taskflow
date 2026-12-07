@@ -297,7 +297,7 @@ test('Qoder：实际打包面板完成 MCP Apps 握手、展开记录、安全 M
   const errors = [], virtualConsole = new VirtualConsole(); virtualConsole.on('jsdomError', e => errors.push(e.message)); virtualConsole.on('error', e => errors.push(String(e)));
   const send = (window, message) => window.dispatchEvent(new window.MessageEvent('message', { data: message, source: window }));
   const dom = new JSDOM(await readFile(join(root, 'dist/qoder-taskflow/runtime/panel.html'), 'utf8'), {
-    runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://taskflow.test/', virtualConsole,
+    runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://taskflow.test/?lang=zh-CN', virtualConsole,
     beforeParse(window) {
       window.ResizeObserver = class { observe() {} disconnect() {} };
       window.TextEncoder = TextEncoder; window.TextDecoder = TextDecoder;
@@ -351,7 +351,7 @@ test('Qoder：会话入口空参数跟随宿主、空计划自动出现、切换
   const send = (window, message) => window.dispatchEvent(new window.MessageEvent('message', { data: message, source: window }));
   const result = (window, id, view) => send(window, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(view) }], structuredContent: view } });
   const dom = new JSDOM(await readFile(join(root, 'dist/qoder-taskflow/runtime/panel.html'), 'utf8'), {
-    runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://taskflow.test/', virtualConsole,
+    runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://taskflow.test/?lang=zh-CN', virtualConsole,
     beforeParse(window) {
       window.ResizeObserver = class { observe() {} disconnect() {} };
       window.TextEncoder = TextEncoder; window.TextDecoder = TextDecoder;
