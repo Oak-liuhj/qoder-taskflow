@@ -7,14 +7,14 @@
 | 插件名称 | qoder-taskflow |
 | 展示名称 | Taskflow · 持久任务编排 |
 | 作者 | Oak-liuhj |
-| 版本 | 0.2.0 |
+| 版本 | 0.2.1 |
 | 简介 | 持久任务树、按需子任务委派、执行记录与结果交接 |
 | 源码 | https://github.com/Oak-liuhj/qoder-taskflow |
 | 问题反馈 | https://github.com/Oak-liuhj/qoder-taskflow/issues |
 | 许可 | Apache-2.0 |
-| 安装包 | dist/qoder-taskflow-0.2.0.zip |
+| 安装包 | dist/qoder-taskflow-0.2.1.zip |
 | 图标 | assets/icon.png |
-| 自测报告 | marketplace/SELF_TEST_0.2.0.md |
+| 自测报告 | marketplace/SELF_TEST_0.2.1.md |
 | 建议标签 | Qoder、任务管理、工作流、子会话 |
 
 ## 详细介绍
@@ -28,6 +28,10 @@ Taskflow 将复杂目标组织为持续保存的任务树，让 Qoder 在多轮�
 需要 Node.js ≥18.20（建议 22 或更新的 LTS）可从 PATH 启动。运行依赖随包附带，不需要额外模型密钥。原生聊天工具和 MCP Apps 支持由当前 Qoder 产品决定，已验证宿主为 Qoder Desktop 0.5.14 stable。固定聊天工具栏按钮、左侧原生会话缩进不属于本插件已实现功能；多层原生委派与跨设备执行仍需实机验证。
 
 社区开源插件，源码采用 Apache-2.0，第三方库许可随包提供。
+
+## 0.2.1 更新说明
+
+修复 Windows 上从插件市场安装或更新时提示“没有安装目录的写入权限”：MCP 服务不再以插件安装目录为工作目录。
 
 ## 0.2.0 更新说明
 
