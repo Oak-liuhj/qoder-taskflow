@@ -87,7 +87,7 @@ CLI 名称和插件入口随产品版本变化；仅有 qodercli 时使用它实
 ### 委派与回调
 
 - 父会话通过 `taskflow_start` 取得 dispatch，用 Qoder 原生工具创建可见聊天子会话；子会话用自己的 Hook 身份 `taskflow_claim` 认领。
-- 默认委派深度 2、全树并发 2；等待下级的事项可用 `taskflow_wait` 释放名额。
+- 默认委派深度 2、全树并发 2（环境变量 `TASKFLOW_MAX_CONCURRENT` 可调整）；等待下级的事项可用 `taskflow_wait` 释放名额。
 - 父会话接收 supervise 回调，核对持久结果后确认通知。文件、终端和浏览器操作使用 Qoder 自身能力，插件不内嵌 Agent 替代原生聊天。
 
 ### 接续旧计划
