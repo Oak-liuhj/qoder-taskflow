@@ -15,7 +15,7 @@
 | SHA256 | 1914029811d262497f2dd02b619177178bdd46593ccd8afc9d5bb8b088c46599 |
 | 构建与自动化测试系统 | Linux（Claude 云端环境）；CI：Ubuntu Node 18/22/24、Windows Node 24 |
 | Node.js | 本地 v22；CI 见 GitHub Actions |
-| 已有历史实机宿主 | Qoder Desktop 0.5.14 stable；早于本轮正式包整理 |
+| 已有历史实机宿主 | Qoder Desktop 0.5.14 stable；仅作历史验证样本，不构成插件版本限制 |
 | 本次正式包实机宿主 | 待补：需实际安装 0.2.1 后填写客户端及版本 |
 
 ## 前置条件与运行方式
@@ -76,7 +76,7 @@ git diff --check
 - 历史 Windows ZIP 导入在校验通过后出现目录重命名 EPERM，曾经用户授权手动安装；本轮正式包尚未确认正常导入是否成功。
 - 多层原生聊天委派、跨设备执行和真实中断恢复尚未实机验证。
 - 右上固定聊天工具栏按钮、左侧原生会话缩进不属于当前插件已实现功能。
-- 会话面板元数据 com.qoder/turnContext.sessionId 是 Qoder 0.5.14 的实测兼容接口，其他版本应实际验证。
+- 会话面板元数据 com.qoder/turnContext.sessionId 在 Qoder 0.5.14 上有实测兼容证据；插件不锁定 Qoder 版本，其他版本的差异由宿主实际能力决定，发布前仍应按平台要求补充对应实机证据。
 
 ## 官方报告要求
 
