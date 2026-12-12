@@ -4,6 +4,7 @@ const terminal = task => ['completed', 'cancelled'].includes(task.status);
 export class TaskflowError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const fail = (code, message) => { throw new TaskflowError(code, message); };
 const text = (value, label, max = 16000) => { if (typeof value !== 'string' || !value.trim() || value.length > max) fail('invalid', `${label} 必须为非空文本（最多 ${max} 字符）`); return value.trim(); };
+const envInt = (name, fallback) => { const raw = process.env[name]; if (raw == null || raw.trim() === '') return fallback; const n = Number(raw); return Number.isSafeInteger(n) && n > 0 ? n : fallback; };
 export const children = (plan, id) => Object.values(plan.tasks).filter(t => t.parentId === id);
 export function descendants(plan, id) { return children(plan, id).flatMap(t => [t, ...descendants(plan, t.id)]); }
 export function resolveTask(plan, ref) {
@@ -74,7 +75,7 @@ export function pruneOutbox(state) { state.outbox = state.outbox.filter(n => !n.
 function stamp(plan, kind, taskId, detail) { plan.version++; plan.updatedAt = new Date().toISOString(); plan.events.push({ id: randomUUID(), kind, taskId, detail, at: plan.updatedAt }); plan.events = plan.events.slice(-500); }
 
 export class TaskService {
-  constructor(store, options = {}) { this.store = store; this.options = { maxDepth: 2, maxConcurrent: 2, maxTasks: 200, ...options }; }
+  constructor(store, options = {}) { this.store = store; this.options = { maxDepth: 2, maxConcurrent: envInt('TASKFLOW_MAX_CONCURRENT', 2), maxTasks: 200, ...options }; }
   async change(operation) { return this.store.transaction(operation); }
   view(sid) {
     const state = this.store.read(), plan = sessionPlan(state, sid);

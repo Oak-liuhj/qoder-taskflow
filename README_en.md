@@ -61,7 +61,7 @@ Ask for "planning only" to defer execution. Existing plans are updated increment
 3. The sub-session reads the decision and continues accordingly. It cannot report completion while a request is unanswered.
 4. Requests are bound to the current attempt and expire when that attempt is invalidated. Open requests appear in the task panel.
 
-Delegation defaults to depth 2 and two concurrent tasks across the tree; a task waiting on children can release its slot with `taskflow_wait`. The parent receives native supervise callbacks and acknowledges persisted results. The plugin discovers host tools before using them and never replaces missing native chat tools with an embedded agent. To continue an old plan in a new session, call `taskflow_attach` with the old root session ID.
+Delegation defaults to depth 2 and two concurrent tasks across the tree (set `TASKFLOW_MAX_CONCURRENT` to override); a task waiting on children can release its slot with `taskflow_wait`. The parent receives native supervise callbacks and acknowledges persisted results. The plugin discovers host tools before using them and never replaces missing native chat tools with an embedded agent. To continue an old plan in a new session, call `taskflow_attach` with the old root session ID.
 
 Open the panel from **Open sidebar → More tools / + → Apps → 任务**. Planning also renders it inline. Without MCP Apps support, `taskflow_status` still returns structured state.
 
