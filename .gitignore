@@ -11,3 +11,4 @@ dist/
 .npmrc
 npm-debug.log*
 .DS_Store
+src/qoder/locales.generated.mjs
