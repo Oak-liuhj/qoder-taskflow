@@ -4,7 +4,7 @@
 
 **Persistent task orchestration for Qoder.** Break a complex goal into a task tree and work through it in dependency order. The main session owns goals and decisions; concrete work goes to Qoder's native chat sub-sessions. Progress, verification, results and artifacts are saved durably across turns and restarts.
 
-Current version: **0.2.1** (2026-12-07). Marketplace submission status is recorded in the source repository's marketplace/SUBMISSION.md.
+Current version: **0.2.2** (2026-12-12). Marketplace submission status is recorded in the source repository's marketplace/SUBMISSION.md.
 
 ## Features
 
@@ -22,7 +22,7 @@ Current version: **0.2.1** (2026-12-07). Marketplace submission status is record
 
 Requires **Node.js ≥18.20** available as `node` in PATH (tested on 18.20.8, 20, 22 and 24; Node 18 and 20 are end-of-life, so 22 or a newer LTS is recommended). Runtime dependencies are bundled; no npm install or extra model credentials are needed.
 
-In Qoder Desktop, open **Extensions → Plugins → Add Plugins → Upload Plugin** and select `qoder-taskflow-0.2.1.zip`. Reload as requested and check that the taskflow MCP server, skill and commands are available. Once publicly listed, search for qoder-taskflow and verify the author is Oak-liuhj.
+In Qoder Desktop, open **Extensions → Plugins → Add Plugins → Upload Plugin** and select `qoder-taskflow-0.2.2.zip`. Reload as requested and check that the taskflow MCP server, skill and commands are available. Once publicly listed, search for qoder-taskflow and verify the author is Oak-liuhj.
 
 For Qoder products with the plugin CLI, validate and install the extracted directory (use the CLI name and subcommands your product provides):
 
@@ -96,6 +96,6 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-This builds and checks `dist/qoder-taskflow-0.2.1.zip`, the unpacked plugin directory, package hashes and bundled license notices. Use `npm run build` to build only. See docs/DEVELOPMENT.md and docs/PUBLISHING.md in the source repository.
+This builds and checks `dist/qoder-taskflow-0.2.2.zip`, the unpacked plugin directory, package hashes and bundled license notices. Use `npm run build` to build only. See docs/DEVELOPMENT.md and docs/PUBLISHING.md in the source repository.
 
 Community plugin. Apache-2.0 project source; bundled dependency licenses are included in THIRD_PARTY_NOTICES.txt.

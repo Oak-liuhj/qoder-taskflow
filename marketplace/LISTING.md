@@ -7,14 +7,14 @@
 | 插件名称 | qoder-taskflow |
 | 展示名称 | Taskflow · 持久任务编排 |
 | 作者 | Oak-liuhj |
-| 版本 | 0.2.1 |
+| 版本 | 0.2.2 |
 | 简介 | 持久任务树、按需子任务委派、执行记录与结果交接 |
 | 源码 | https://github.com/Oak-liuhj/qoder-taskflow |
 | 问题反馈 | https://github.com/Oak-liuhj/qoder-taskflow/issues |
 | 许可 | Apache-2.0 |
-| 安装包 | dist/qoder-taskflow-0.2.1.zip |
+| 安装包 | dist/qoder-taskflow-0.2.2.zip |
 | 图标 | assets/icon.png |
-| 自测报告 | marketplace/SELF_TEST_0.2.1.md |
+| 自测报告 | marketplace/SELF_TEST_0.2.2.md |
 | 建议标签 | Qoder、任务管理、工作流、子会话 |
 
 ## 详细介绍
@@ -28,6 +28,10 @@ Taskflow 将复杂目标组织为持续保存的任务树，让 Qoder 在多轮�
 需要 Node.js ≥18.20（建议 22 或更新的 LTS）可从 PATH 启动。运行依赖随包附带，不需要额外模型密钥。本插件不限定 Qoder 版本，也不执行宿主版本检查；原生聊天工具和 MCP Apps 是否可用取决于当前 Qoder 实际暴露的公开能力。Qoder Desktop 0.5.14 stable 仅是已有历史验证环境。固定聊天工具栏按钮、左侧原生会话缩进不属于本插件已实现功能；多层原生委派与跨设备执行仍需实机验证。
 
 社区开源插件，源码采用 Apache-2.0，第三方库许可随包提供。
+
+## 0.2.2 更新说明
+
+新增中文/英文面板语言包、浏览器语言识别与英文回退，以及 TASKFLOW_MAX_CONCURRENT 环境变量并发配置。并发配置采用严格正安全整数校验，非法值回退默认值 2；插件不限定 Qoder 版本。
 
 ## 0.2.1 更新说明
 
