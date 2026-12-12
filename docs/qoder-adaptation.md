@@ -1,6 +1,6 @@
 # Qoder 验证记录
 
-更新日期：2026-11-19。当前正式版源码与包版本：0.1.0。
+更新日期：2026-11-19。当前正式版源码与包版本：0.2.1。
 
 ## 正式版整理
 
@@ -12,7 +12,7 @@
 
 ## 已有 Qoder 实机依据
 
-下列观察来自 2026-11-18 至 2026-11-19 的 Qoder Desktop 0.5.14 stable，先于本轮正式版整理；不能视为新 ZIP 的重新安装验收。
+下列观察来自 2026-11-18 至 2026-11-19 的 Qoder Desktop 0.5.14 stable，先于本轮正式版整理，仅作为历史验证样本，不能视为新 ZIP 的重新安装验收，也不构成插件的版本门槛。
 
 - 插件校验通过后，Windows 导入阶段出现临时目录重命名 EPERM。此前经用户授权手动安装成功，并核对安装文件哈希。此历史处理不代表正常 ZIP 导入问题已由插件解决。
 - 技能可发现，真实模型收到 Hook 注入的宿主 sessionId 和项目路径；桌面共享 MCP 不能使用启动 cwd 代替当前项目。
@@ -33,4 +33,4 @@
 - [Hooks](https://docs.qoder.com/cli/hooks)
 - [Subagent](https://docs.qoder.com/cli/subagent)
 
-面板会话元数据 com.qoder/turnContext.sessionId 为 Qoder 0.5.14 的实测兼容接口，不能视为所有版本的永久承诺。缺身份或项目歧义时拒绝猜测。更多界面限制见 qoder-host-ui-integration.md。
+面板会话元数据 com.qoder/turnContext.sessionId 在 Qoder 0.5.14 上有实测兼容证据；插件不锁定 Qoder 版本，宿主能力差异应按实际发现和发布前实机验证处理。缺身份或项目歧义时拒绝猜测。更多界面限制见 qoder-host-ui-integration.md。

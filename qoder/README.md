@@ -127,7 +127,7 @@ CLI 名称和插件入口随产品版本变化；仅有 qodercli 时使用它实
 
 ## 兼容范围
 
-已有实机依据为 Qoder Desktop **0.5.14 stable**：技能、Hook、会话面板自动绑定与刷新、单事项原生可见子会话、完成回调及结果通知已验证。自动化验证见 [docs/qoder-adaptation.md](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/docs/qoder-adaptation.md)。
+插件不在 manifest 或运行时代码中锁定 Qoder 版本，也不会检查宿主版本；它按 Qoder 实际提供的公开 Plugin、Hooks、MCP stdio、MCP Apps 和原生聊天能力工作。已有实机依据来自 Qoder Desktop **0.5.14 stable**，仅作为历史验证样本，不构成最低或最高版本要求。自动化验证见 [docs/qoder-adaptation.md](https://github.com/Oak-liuhj/qoder-taskflow/blob/main/docs/qoder-adaptation.md)。
 
 以下仍需实机验证或依赖宿主：
 

@@ -78,7 +78,7 @@ Open the panel from **Open sidebar → More tools / + → Apps → 任务**. Pla
 
 Project ledgers live under `QODER_PLUGIN_DATA/projects/<path SHA256>/taskflow.json`, with a fallback to `~/.qoder/taskflow`. Back up plugin data before removal. Hooks provide real host session identities and project paths; missing paths and ambiguous project identities are rejected. The plugin does not read model keys or modify host binaries, databases or global configuration. Tool results expose ledger records to the current Qoder conversation.
 
-Prior real-host verification covers Qoder Desktop **0.5.14 stable**: session panels, Hooks, one native visible child chat, completion callbacks and durable results. Automated release verification is documented in the source repository's docs/qoder-adaptation.md. Recursive native chats, cross-device execution and real interrupted-run recovery still need host testing. Fixed chat-header buttons and native sidebar indentation require host APIs.
+The plugin does not pin a Qoder version in its manifest or runtime and does not perform host-version checks. It uses the public Plugin, Hooks, MCP stdio, MCP Apps, and native-chat capabilities that the installed Qoder environment exposes. Prior real-host verification on Qoder Desktop **0.5.14 stable** is historical evidence only, not a minimum or maximum version requirement. Automated release verification is documented in the source repository's docs/qoder-adaptation.md. Recursive native chats, cross-device execution and real interrupted-run recovery still need host testing. Fixed chat-header buttons and native sidebar indentation require host APIs.
 
 ## UI languages
 
