@@ -173,8 +173,10 @@ test('TASKFLOW_MAX_CONCURRENT 覆盖默认并发，非法值回落，显式选�
   try {
     assert.equal(make().options.maxConcurrent, 3);
     assert.equal(make({ maxConcurrent: 5 }).options.maxConcurrent, 5);
-    process.env.TASKFLOW_MAX_CONCURRENT = 'nope';
-    assert.equal(make().options.maxConcurrent, 2);
+    for (const bad of ['3abc', '3.5', '0', '-2', 'Infinity', '']) {
+      process.env.TASKFLOW_MAX_CONCURRENT = bad;
+      assert.equal(make().options.maxConcurrent, 2, `malformed ${JSON.stringify(bad)} falls back`);
+    }
   } finally { delete process.env.TASKFLOW_MAX_CONCURRENT; }
 });
 test('持锁期间心跳刷新租约，被接管后关闭不删除新写入者的锁', async () => {

@@ -4,7 +4,7 @@ const terminal = task => ['completed', 'cancelled'].includes(task.status);
 export class TaskflowError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const fail = (code, message) => { throw new TaskflowError(code, message); };
 const text = (value, label, max = 16000) => { if (typeof value !== 'string' || !value.trim() || value.length > max) fail('invalid', `${label} 必须为非空文本（最多 ${max} 字符）`); return value.trim(); };
-const envInt = (name, fallback) => { const n = Number.parseInt(process.env[name] ?? '', 10); return Number.isInteger(n) && n > 0 ? n : fallback; };
+const envInt = (name, fallback) => { const raw = process.env[name]; if (raw == null || raw.trim() === '') return fallback; const n = Number(raw); return Number.isSafeInteger(n) && n > 0 ? n : fallback; };
 export const children = (plan, id) => Object.values(plan.tasks).filter(t => t.parentId === id);
 export function descendants(plan, id) { return children(plan, id).flatMap(t => [t, ...descendants(plan, t.id)]); }
 export function resolveTask(plan, ref) {
